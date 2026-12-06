@@ -9,6 +9,7 @@
 ## IconTexture: Interface\AddOns\DailyReals\Media\Icon
 ## X-Website: https://gg-forge.com
 ## X-License: MIT
+## X-Curse-Project-ID: 1856844
 ## SavedVariablesPerCharacter: DailyRealsDB
 ## AllowLoadGameType: camelot
 
