@@ -1,6 +1,9 @@
 -- Jefes que sueltan Reales deslustrados de Minahonda (moneda 3469) en WoW Forever.
 -- Fuente: Wowhead Forever, pestaña "Dropped by" de la moneda (diciembre de 2026).
 -- Cada jefe: { id de PNJ, nombre en español, reales que da }.
+-- instance es el id de instancia del mapa (no depende del idioma del cliente).
+-- Las dos Cumbres de Roca Negra comparten la 229. Las mazmorras nuevas de Forever
+-- no lo tienen: el addon lo aprende, con su nombre real, al matar el primer jefe.
 local _, ns = ...
 
 ns.CURRENCY_ID = 3469
@@ -10,6 +13,7 @@ ns.CAP = 165
 ns.DUNGEONS = {
     {
         name = "Profundidades de Roca Negra",
+        instance = 230,
         bosses = {
             { 9016, "Bael'Gar", 1 },
             { 9033, "General Forjira", 1 },
@@ -25,6 +29,7 @@ ns.DUNGEONS = {
     },
     {
         name = "Cumbre de Roca Negra Inferior",
+        instance = 229,
         bosses = {
             { 9196, "Alto Señor Omokk", 1 },
             { 9236, "Cazador de las Sombras Vosh'gajin", 1 },
@@ -38,6 +43,7 @@ ns.DUNGEONS = {
     },
     {
         name = "Cumbre de Roca Negra Superior",
+        instance = 229,
         bosses = {
             { 9816, "Piroguardián brasadivino", 1 },
             { 10429, "Jefe de Guerra Desgarro Puño Negro", 1 },
@@ -47,6 +53,7 @@ ns.DUNGEONS = {
     },
     {
         name = "Scholomance",
+        instance = 289,
         bosses = {
             { 10506, "Kirtonos el Heraldo", 1 },
             { 10503, "Jandice Barov", 1 },
@@ -65,6 +72,7 @@ ns.DUNGEONS = {
     },
     {
         name = "Stratholme",
+        instance = 329,
         bosses = {
             { 11058, "Ezra Grimm", 1 },
             { 10808, "Timmy el Cruel", 1 },
@@ -84,6 +92,7 @@ ns.DUNGEONS = {
     },
     {
         name = "La Masacre",
+        instance = 429,
         bosses = {
             { 14354, "Pusillín", 1 },
             { 14327, "Lethtendris", 1 },
@@ -100,6 +109,7 @@ ns.DUNGEONS = {
     },
     {
         name = "Templo de Atal'Hakkar",
+        instance = 109,
         bosses = {
             { 8580, "Atal'alarion", 1 },
             { 5721, "Guadañasueños", 1 },
