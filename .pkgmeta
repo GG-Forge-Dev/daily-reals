@@ -1,0 +1,5 @@
+package-as: DailyReals
+
+ignore:
+  - README.md
+  - README.es.md

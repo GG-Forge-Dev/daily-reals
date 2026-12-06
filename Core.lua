@@ -18,9 +18,9 @@ local L = ns.L
 local PREFIX = "|cffe6b84dDailyReals|r: "
 local WAIT_SECONDS = 120   -- tras la muerte de un jefe, cuánto esperar sus reales
 local CREDIT_SECONDS = 5   -- cuánto puede tardar en subir el total tras saquear
-local ICON_DONE = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t"
-local ICON_NONE = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:14|t"
-local ICON_TODO = "|TInterface\\Buttons\\UI-CheckBox-Up:14|t"
+local ICON_DONE = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t"
+local ICON_NONE = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12|t"
+local ICON_TODO = "|TInterface\\Buttons\\UI-CheckBox-Up:12|t"
 
 local db
 local pending = {}   -- id de PNJ -> true mientras esperamos sus reales
@@ -123,29 +123,34 @@ local function DungeonName(d)
 end
 
 ------------------------------------------------------------------------
--- Ventana
+-- Ventana: pequeña, sin plantillas pesadas, redimensionable desde la esquina.
 ------------------------------------------------------------------------
 
-local LINE_HEIGHT = 18
+local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
+local LINE_HEIGHT = 14
+local HEADER = 36 -- alto de la cabecera (título y resumen)
 local lines = {}
 local rows = {} -- se reutiliza en cada refresco
 
 local function LineOnClick(self)
-    if not self.npcId then return end
-    -- Marca o desmarca a mano (útil para jefes que mataste antes de instalarlo).
-    if db.kills[self.npcId] then
-        db.kills[self.npcId] = nil
-        db.gained[self.npcId] = nil
-    else
-        db.kills[self.npcId] = "manual"
+    if self.npcId then
+        -- Marca o desmarca a mano (útil para jefes que mataste antes de instalarlo).
+        if db.kills[self.npcId] then
+            db.kills[self.npcId] = nil
+            db.gained[self.npcId] = nil
+        else
+            db.kills[self.npcId] = "manual"
+        end
+    elseif self.key then
+        db.collapsed[self.key] = not db.collapsed[self.key] or nil
     end
     Refresh()
 end
 
-local function AddRow(i, text, npcId)
+local function AddRow(i, text, npcId, key)
     local row = rows[i] or {}
     rows[i] = row
-    row.text, row.npcId = text, npcId
+    row.text, row.npcId, row.key = text, npcId, key
 end
 
 local function BossText(boss)
@@ -160,6 +165,12 @@ local function BossText(boss)
     return string.format("%s %s |cffffd100%d|r", ICON_TODO, BossName(boss), boss[3])
 end
 
+-- Lo que se ve de la lista no puede pasar del final al cambiar de tamaño.
+local function ClampScroll(scroll)
+    local max = math.max(0, scroll:GetScrollChild():GetHeight() - scroll:GetHeight())
+    scroll:SetVerticalScroll(math.min(math.max(scroll:GetVerticalScroll(), 0), max))
+end
+
 function Refresh()
     if not frame or not frame:IsShown() then return end
     CheckReset()
@@ -171,18 +182,23 @@ function Refresh()
     for _, d in ipairs(ns.DUNGEONS) do
         local _, dLeft = Count(d)
         if not (db.onlyPending and dLeft == 0) then
+            local folded = db.collapsed[d.key]
             n = n + 1
-            AddRow(n, string.format("|cffffd100%s|r  |cff999999" .. L.DUNGEON_LEFT .. "|r", DungeonName(d), dLeft), nil)
-            for _, boss in ipairs(d.bosses) do
-                if not (db.onlyPending and db.kills[boss[1]] ~= nil) then
-                    n = n + 1
-                    AddRow(n, BossText(boss), boss[1])
+            AddRow(n, string.format("%s |cffffd100%s|r |cff999999" .. L.DUNGEON_LEFT .. "|r",
+                folded and "+" or "-", DungeonName(d), dLeft), nil, d.key)
+            if not folded then
+                for _, boss in ipairs(d.bosses) do
+                    if not (db.onlyPending and db.kills[boss[1]] ~= nil) then
+                        n = n + 1
+                        AddRow(n, BossText(boss), boss[1], nil)
+                    end
                 end
             end
         end
     end
 
     local child = frame.scroll:GetScrollChild()
+    child:SetWidth(frame.scroll:GetWidth())
     for i = 1, n do
         local row, line = rows[i], lines[i]
         if not line then
@@ -191,74 +207,136 @@ function Refresh()
             line:SetPoint("TOPLEFT", 0, -(i - 1) * LINE_HEIGHT)
             line:SetPoint("RIGHT", child, "RIGHT")
             line.text = line:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            line.text:SetPoint("RIGHT", -2, 0)
             line.text:SetJustifyH("LEFT")
+            line.text:SetWordWrap(false)
             line:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
             line:SetScript("OnClick", LineOnClick)
             lines[i] = line
         end
-        line.npcId = row.npcId
+        line.npcId, line.key = row.npcId, row.key
         line.text:SetText(row.text)
-        line.text:SetPoint("LEFT", row.npcId and 12 or 2, 0)
-        line:EnableMouse(row.npcId ~= nil)
+        line.text:SetPoint("LEFT", row.npcId and 10 or 0, 0)
         line:Show()
     end
     for i = n + 1, #lines do lines[i]:Hide() end
     child:SetHeight(math.max(1, n * LINE_HEIGHT))
+    ClampScroll(frame.scroll)
+end
+
+local function SavePlace(self)
+    local point, _, relPoint, x, y = self:GetPoint()
+    db.pos = { point, relPoint, x, y }
+    db.size = { self:GetWidth(), self:GetHeight() }
 end
 
 local function CreateMainFrame()
-    local f = CreateFrame("Frame", "DailyRealsFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(330, 440)
+    local f = CreateFrame("Frame", "DailyRealsFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetSize(db.size and db.size[1] or 220, db.size and db.size[2] or 280)
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
+    f:SetResizable(true)
+    if f.SetResizeBounds then
+        f:SetResizeBounds(180, 100, 420, 700)
+    else
+        f:SetMinResize(180, 100)
+        f:SetMaxResize(420, 700)
+    end
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint()
-        db.pos = { point, relPoint, x, y }
+        SavePlace(self)
     end)
     if db.pos then
         f:SetPoint(db.pos[1], UIParent, db.pos[2], db.pos[3], db.pos[4])
     else
         f:SetPoint("CENTER")
     end
+    f:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 12,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    f:SetBackdropColor(0, 0, 0, 0.8)
+    f:SetBackdropBorderColor(0.6, 0.6, 0.6, 0.9)
 
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    f.title:SetPoint("TOP", 0, -5)
-    f.title:SetText(L.TITLE)
+    -- Logo de GG Forge de fondo, muy tenue. Solo se carga con la ventana abierta.
+    local logo = f:CreateTexture(nil, "BORDER")
+    logo:SetPoint("CENTER", 0, -HEADER / 2)
+    logo:SetAlpha(0.1)
+    logo:SetSize(160, 160)
 
-    f.summary = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.summary:SetPoint("TOPLEFT", 14, -32)
-    f.summary:SetJustifyH("LEFT")
+    local icon = f:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture(MEDIA .. "Icon")
+    icon:SetSize(14, 14)
+    icon:SetPoint("TOPLEFT", 6, -5)
 
-    local check = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    check:SetSize(22, 22)
-    check:SetPoint("TOPLEFT", 10, -66)
-    check:SetChecked(db.onlyPending)
-    check:SetScript("OnClick", function(self)
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    title:SetPoint("LEFT", icon, "RIGHT", 4, 0)
+    title:SetText("DailyReals")
+
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetSize(20, 20)
+    close:SetPoint("TOPRIGHT", 1, 1)
+
+    local filterLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    filterLabel:SetPoint("RIGHT", close, "LEFT", -2, 0)
+    filterLabel:SetText(L.FILTER)
+    local filter = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    filter:SetSize(16, 16)
+    filter:SetPoint("RIGHT", filterLabel, "LEFT", 0, 0)
+    filter:SetChecked(db.onlyPending)
+    filter:SetScript("OnClick", function(self)
         db.onlyPending = self:GetChecked() and true or false
         Refresh()
     end)
-    local checkLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    checkLabel:SetPoint("LEFT", check, "RIGHT", 2, 0)
-    checkLabel:SetText(L.ONLY_PENDING)
 
-    local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    hint:SetPoint("BOTTOMLEFT", 14, 10)
-    hint:SetText(L.HINT)
+    f.summary = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.summary:SetPoint("TOPLEFT", 8, -21)
+    f.summary:SetPoint("RIGHT", -8, 0)
+    f.summary:SetJustifyH("LEFT")
+    f.summary:SetWordWrap(false)
 
-    local scroll = CreateFrame("ScrollFrame", "DailyRealsScroll", f, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 12, -92)
-    scroll:SetPoint("BOTTOMRIGHT", -32, 28)
+    -- Lista con rueda del ratón, sin barra: ocupa menos.
+    local scroll = CreateFrame("ScrollFrame", nil, f)
+    scroll:SetPoint("TOPLEFT", 6, -HEADER)
+    scroll:SetPoint("BOTTOMRIGHT", -6, 8)
     local child = CreateFrame("Frame", nil, scroll)
-    child:SetSize(280, 1)
+    child:SetSize(1, 1)
     scroll:SetScrollChild(child)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        self:SetVerticalScroll(self:GetVerticalScroll() - delta * LINE_HEIGHT * 3)
+        ClampScroll(self)
+    end)
+    scroll:SetScript("OnSizeChanged", function(self, w, h)
+        child:SetWidth(w)
+        logo:SetSize(math.min(w, h) * 0.8, math.min(w, h) * 0.8)
+        ClampScroll(self)
+    end)
     f.scroll = scroll
 
-    f:SetScript("OnShow", Refresh)
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetSize(14, 14)
+    grip:SetPoint("BOTTOMRIGHT", -2, 2)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:SetScript("OnMouseDown", function() f:StartSizing("BOTTOMRIGHT") end)
+    grip:SetScript("OnMouseUp", function()
+        f:StopMovingOrSizing()
+        SavePlace(f)
+    end)
+
+    f:SetScript("OnShow", function()
+        logo:SetTexture(MEDIA .. "Logo")
+        Refresh()
+    end)
+    f:SetScript("OnHide", function() logo:SetTexture(nil) end)
     tinsert(UISpecialFrames, "DailyRealsFrame") -- se cierra con Escape
     f:Hide()
     return f
@@ -267,6 +345,48 @@ end
 local function Toggle()
     frame = frame or CreateMainFrame()
     frame:SetShown(not frame:IsShown())
+end
+
+------------------------------------------------------------------------
+-- Icono del minimapa (LibDBIcon: lo recogen los addons que agrupan iconos)
+------------------------------------------------------------------------
+
+local function MinimapLibs()
+    local stub = _G.LibStub
+    if not stub then return nil, nil end
+    return stub:GetLibrary("LibDataBroker-1.1", true), stub:GetLibrary("LibDBIcon-1.0", true)
+end
+
+local function CreateMinimapIcon()
+    local ldb, dbicon = MinimapLibs()
+    if not ldb or not dbicon then return end
+    local launcher = ldb:NewDataObject(ADDON, {
+        type = "launcher",
+        text = ADDON,
+        icon = MEDIA .. "Icon",
+        OnClick = Toggle,
+        OnTooltipShow = function(tip)
+            local got, left = Count()
+            tip:AddLine(ADDON)
+            tip:AddLine(string.format(L.SUMMARY, got, left, CurrencyQuantity(), ns.CAP), 1, 1, 1)
+            tip:AddLine(L.TIP, 0.8, 0.8, 0.8, true)
+            tip:AddLine("GG Forge · gg-forge.com", 0.5, 0.5, 0.5)
+        end,
+    })
+    dbicon:Register(ADDON, launcher, db.minimap)
+end
+
+local function ToggleMinimapIcon()
+    local _, dbicon = MinimapLibs()
+    if not dbicon then return end
+    db.minimap.hide = not db.minimap.hide or nil
+    if db.minimap.hide then
+        dbicon:Hide(ADDON)
+        Print(L.MINIMAP_OFF)
+    else
+        dbicon:Show(ADDON)
+        Print(L.MINIMAP_ON)
+    end
 end
 
 ------------------------------------------------------------------------
@@ -462,7 +582,10 @@ events:SetScript("OnEvent", function(self, event, ...)
         db.names = db.names or {}
         db.instances = db.instances or {}
         db.dungeonNames = db.dungeonNames or {}
+        db.collapsed = db.collapsed or {}
+        db.minimap = db.minimap or {}
         CheckReset()
+        CreateMinimapIcon()
         self:UnregisterEvent("ADDON_LOADED")
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
@@ -471,10 +594,10 @@ events:SetScript("OnEvent", function(self, event, ...)
     end
 end)
 
-SLASH_DAILYREALS1 = "/reals"
-SLASH_DAILYREALS2 = "/reales"
-SLASH_DAILYREALS3 = "/reais"
-SLASH_DAILYREALS4 = "/dailyreals"
+-- /dailyreals y /reals siempre; además /reales o /reais si el cliente está en ese idioma.
+SLASH_DAILYREALS1 = "/dailyreals"
+SLASH_DAILYREALS2 = "/reals"
+if L.SLASH ~= "/reals" then SLASH_DAILYREALS3 = L.SLASH end
 SlashCmdList.DAILYREALS = function(msg)
     if not db then return end
     msg = strlower(strtrim(msg or ""))
@@ -482,6 +605,8 @@ SlashCmdList.DAILYREALS = function(msg)
         ClearDay()
         Print(L.CLEARED)
         Refresh()
+    elseif msg == "minimap" then
+        ToggleMinimapIcon()
     elseif msg == "?" or msg == "help" or msg == "ayuda" or msg == "ajuda" then
         Print(L.HELP)
     else

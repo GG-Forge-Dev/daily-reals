@@ -5,9 +5,9 @@
 Addon para WoW Forever (cliente 1.60, Interface 16001). Lleva la cuenta de qué jefes de mazmorra ya te dieron hoy **Reales deslustrados de Minahonda** y cuáles te faltan. En español, inglés y portugués.
 
 ## Uso
-- `/reales` (o `/reals`, `/reais`, `/dailyreals`): abre o cierra la ventana.
-- `/reales reset`: borra la lista de hoy.
-- Clic en un jefe de la ventana: lo marca o desmarca a mano.
+- Icono del minimapa (también lo recogen los addons que agrupan iconos) o `/reales`: abre o cierra la ventana. `/reals` y `/dailyreals` funcionan en cualquier idioma.
+- `/reales reset`: borra la lista de hoy. `/reales minimap`: muestra u oculta el icono del minimapa.
+- En la ventana: clic en un jefe para marcarlo o desmarcarlo a mano, clic en una mazmorra para plegarla y arrastra la esquina para cambiar el tamaño.
 
 ## Cómo detecta lo cobrado
 1. Al saquear, mira de qué cadáver sale cada montón de reales, así que acierta aunque mueran varios jefes a la vez.

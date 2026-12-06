@@ -5,9 +5,17 @@
 ## Notes-esMX: Marca qué jefes ya te dieron Reales deslustrados de Minahonda hoy y cuáles te faltan.
 ## Notes-ptBR: Mostra quais chefes já deram Reais da Inframina Desgastados hoje e quais faltam.
 ## Author: GG Forge
-## Version: 0.3.0
+## Version: 0.4.0
+## IconTexture: Interface\AddOns\DailyReals\Media\Icon
+## X-Website: https://gg-forge.com
+## X-License: MIT
 ## SavedVariablesPerCharacter: DailyRealsDB
 ## AllowLoadGameType: camelot
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 
 Locales.lua
 Data.lua
