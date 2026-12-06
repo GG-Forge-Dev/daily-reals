@@ -1,15 +1,17 @@
-# RealesDiarios
+# DailyReals
 
-Addon para WoW Forever (cliente 1.60, Interface 16001). Lleva la cuenta de qué jefes ya te dieron hoy **Reales deslustrados de Minahonda** y cuáles te faltan.
+[Español](README.es.md)
 
-## Uso
-- `/reales` o `/rd`: abre o cierra la ventana.
-- `/reales reset`: borra la lista de hoy.
-- Clic en un jefe de la ventana: lo marca o desmarca a mano.
+Addon for WoW Forever (client 1.60, Interface 16001). Tracks which dungeon bosses already gave you **Tarnished Undermine Reals** today and which are still left. In English, Spanish and Portuguese.
 
-## Cómo detecta lo cobrado
-1. Al saquear, mira de qué cadáver sale cada hueco de reales. Así acierta aunque mueran varios jefes a la vez.
-2. Si los reales suben por otra vía y solo hay un jefe recién muerto, se los apunta a él.
-3. Si un jefe muere y en 2 minutos no te ha dado reales, lo marca como "sin reales".
+## Usage
+- `/reals` (also `/reales`, `/reais` or `/dailyreals`): open or close the window.
+- `/reals reset`: clear today's list.
+- Click a boss in the window to mark or unmark it by hand.
 
-La lista se borra sola en el reinicio diario de misiones. El registro de combate y el botín solo se escuchan dentro de mazmorras.
+## How it knows
+1. When you loot, it checks which corpse each stack of reals comes from, so it is right even when several bosses die at once.
+2. If your reals go up some other way and only one boss just died, they go to that boss.
+3. If a boss dies and gives you no reals within 2 minutes, it is marked "no reals" (you most likely got them earlier today).
+
+The list clears itself at the daily quest reset. The combat log and loot are only watched inside dungeons.

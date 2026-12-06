@@ -1,4 +1,5 @@
--- RealesDiarios: marca qué jefes ya te dieron Reales deslustrados de Minahonda hoy.
+-- DailyReals: marca qué jefes ya te dieron Tarnished Undermine Reals hoy
+-- (Reales deslustrados de Minahonda). Textos en Locales.lua, jefes en Data.lua.
 --
 -- Cómo lo sabe, de más a menos fiable:
 -- 1. Al saquear, el juego dice de qué cadáver sale cada cosa (GetLootSourceInfo).
@@ -12,8 +13,9 @@
 -- Rendimiento: el registro de combate y el botín solo se escuchan dentro de
 -- mazmorras, y no hay temporizadores repetitivos: uno solo para el reinicio diario.
 local ADDON, ns = ...
+local L = ns.L
 
-local PREFIX = "|cffe6b84dRealesDiarios|r: "
+local PREFIX = "|cffe6b84dDailyReals|r: "
 local WAIT_SECONDS = 120   -- tras la muerte de un jefe, cuánto esperar sus reales
 local CREDIT_SECONDS = 5   -- cuánto puede tardar en subir el total tras saquear
 local ICON_DONE = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t"
@@ -117,7 +119,7 @@ local function BossName(boss)
 end
 
 local function DungeonName(d)
-    return db.dungeonNames[d.name] or d.name
+    return db.dungeonNames[d.key] or d.name
 end
 
 ------------------------------------------------------------------------
@@ -151,9 +153,9 @@ local function BossText(boss)
     if state == "got" then
         return string.format("%s |cff808080%s|r |cff00ff00+%d|r", ICON_DONE, BossName(boss), db.gained[boss[1]] or boss[3])
     elseif state == "none" then
-        return string.format("%s |cff808080%s (sin reales)|r", ICON_NONE, BossName(boss))
+        return string.format("%s |cff808080%s %s|r", ICON_NONE, BossName(boss), L.NO_REALS)
     elseif state == "manual" then
-        return string.format("%s |cff808080%s (marcado a mano)|r", ICON_DONE, BossName(boss))
+        return string.format("%s |cff808080%s %s|r", ICON_DONE, BossName(boss), L.MANUAL)
     end
     return string.format("%s %s |cffffd100%d|r", ICON_TODO, BossName(boss), boss[3])
 end
@@ -163,16 +165,14 @@ function Refresh()
     CheckReset()
 
     local got, left = Count()
-    frame.summary:SetText(string.format(
-        "Hoy: |cff00ff00%d|r cobrados · |cffffd100%d|r por sacar\nTienes %d / %d",
-        got, left, CurrencyQuantity(), ns.CAP))
+    frame.summary:SetText(string.format(L.SUMMARY, got, left, CurrencyQuantity(), ns.CAP))
 
     local n = 0
     for _, d in ipairs(ns.DUNGEONS) do
         local _, dLeft = Count(d)
         if not (db.onlyPending and dLeft == 0) then
             n = n + 1
-            AddRow(n, string.format("|cffffd100%s|r  |cff999999(%d por sacar)|r", DungeonName(d), dLeft), nil)
+            AddRow(n, string.format("|cffffd100%s|r  |cff999999" .. L.DUNGEON_LEFT .. "|r", DungeonName(d), dLeft), nil)
             for _, boss in ipairs(d.bosses) do
                 if not (db.onlyPending and db.kills[boss[1]] ~= nil) then
                     n = n + 1
@@ -207,7 +207,7 @@ function Refresh()
 end
 
 local function CreateMainFrame()
-    local f = CreateFrame("Frame", "RealesDiariosFrame", UIParent, "BasicFrameTemplateWithInset")
+    local f = CreateFrame("Frame", "DailyRealsFrame", UIParent, "BasicFrameTemplateWithInset")
     f:SetSize(330, 440)
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
@@ -228,7 +228,7 @@ local function CreateMainFrame()
 
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.title:SetPoint("TOP", 0, -5)
-    f.title:SetText("Reales de hoy")
+    f.title:SetText(L.TITLE)
 
     f.summary = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.summary:SetPoint("TOPLEFT", 14, -32)
@@ -244,13 +244,13 @@ local function CreateMainFrame()
     end)
     local checkLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     checkLabel:SetPoint("LEFT", check, "RIGHT", 2, 0)
-    checkLabel:SetText("Solo lo que me falta")
+    checkLabel:SetText(L.ONLY_PENDING)
 
     local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     hint:SetPoint("BOTTOMLEFT", 14, 10)
-    hint:SetText("Clic en un jefe: marcar o desmarcar a mano")
+    hint:SetText(L.HINT)
 
-    local scroll = CreateFrame("ScrollFrame", "RealesDiariosScroll", f, "UIPanelScrollFrameTemplate")
+    local scroll = CreateFrame("ScrollFrame", "DailyRealsScroll", f, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 12, -92)
     scroll:SetPoint("BOTTOMRIGHT", -32, 28)
     local child = CreateFrame("Frame", nil, scroll)
@@ -259,7 +259,7 @@ local function CreateMainFrame()
     f.scroll = scroll
 
     f:SetScript("OnShow", Refresh)
-    tinsert(UISpecialFrames, "RealesDiariosFrame") -- se cierra con Escape
+    tinsert(UISpecialFrames, "DailyRealsFrame") -- se cierra con Escape
     f:Hide()
     return f
 end
@@ -281,8 +281,7 @@ local function Credit(npcId, amount)
     db.kills[npcId] = "got"
     db.gained[npcId] = amount
     local _, left = Count(entry.dungeon)
-    Print(string.format("+%d de %s. En %s te quedan %d por sacar hoy.",
-        amount, BossName(entry.boss), DungeonName(entry.dungeon), left))
+    Print(string.format(L.GOT, amount, BossName(entry.boss), left, DungeonName(entry.dungeon)))
     Refresh()
 end
 
@@ -295,8 +294,8 @@ local function OnBossDied(npcId, localizedName)
     local d = entry.dungeon
     if not d.instance then
         local name, _, _, _, _, _, _, instanceID = GetInstanceInfo()
-        if instanceID then db.instances[instanceID] = d.name end
-        if name and name ~= "" then db.dungeonNames[d.name] = name end
+        if instanceID then db.instances[instanceID] = d.key end
+        if name and name ~= "" then db.dungeonNames[d.key] = name end
     end
     if db.kills[npcId] or pending[npcId] then return end
     pending[npcId] = true
@@ -305,7 +304,7 @@ local function OnBossDied(npcId, localizedName)
         pending[npcId] = nil
         if db.kills[npcId] then return end
         db.kills[npcId] = "none"
-        Print(BossName(entry.boss) .. ": no te ha dado reales (seguramente ya lo cobraste hoy).")
+        Print(string.format(L.NONE, BossName(entry.boss)))
         Refresh()
     end)
 end
@@ -374,9 +373,9 @@ local function OnRealsChanged()
         end
         local have = CurrencyQuantity()
         if have >= ns.CAP then
-            Print(string.format("|cffff4040Tope alcanzado:|r %d de %d reales. Gástalos con Pix Xizzix o perderás los siguientes.", have, ns.CAP))
+            Print(string.format(L.CAP, have, ns.CAP))
         elseif have >= ns.CAP - 10 then
-            Print(string.format("|cffff4040Ojo:|r tienes %d de %d reales. Gástalos con Pix Xizzix antes del tope.", have, ns.CAP))
+            Print(string.format(L.NEAR_CAP, have, ns.CAP))
         end
         Refresh()
     end
@@ -388,7 +387,7 @@ local function DungeonsHere()
     local name, _, _, _, _, _, _, instanceID = GetInstanceInfo()
     local found = {}
     for _, d in ipairs(ns.DUNGEONS) do
-        if (d.instance and d.instance == instanceID) or (instanceID and db.instances[instanceID] == d.name) then
+        if (d.instance and d.instance == instanceID) or (instanceID and db.instances[instanceID] == d.key) then
             found[#found + 1] = d
         end
     end
@@ -411,9 +410,9 @@ local function AnnounceDungeon()
     for _, d in ipairs(found) do
         local _, left = Count(d)
         if left > 0 then
-            Print(string.format("En %s te quedan %d reales por sacar hoy. Escribe /reales para ver qué jefes.", DungeonName(d), left))
+            Print(string.format(L.ENTER_LEFT, left, DungeonName(d)))
         else
-            Print(string.format("En %s ya no te quedan reales hoy.", DungeonName(d)))
+            Print(string.format(L.ENTER_DONE, DungeonName(d)))
         end
     end
 end
@@ -456,8 +455,8 @@ events:SetScript("OnEvent", function(self, event, ...)
         UpdateZone()
     elseif event == "ADDON_LOADED" then
         if ... ~= ADDON then return end
-        RealesDiariosDB = RealesDiariosDB or {}
-        db = RealesDiariosDB
+        DailyRealsDB = DailyRealsDB or {}
+        db = DailyRealsDB
         db.kills = db.kills or {}
         db.gained = db.gained or {}
         db.names = db.names or {}
@@ -472,17 +471,19 @@ events:SetScript("OnEvent", function(self, event, ...)
     end
 end)
 
-SLASH_REALESDIARIOS1 = "/reales"
-SLASH_REALESDIARIOS2 = "/rd"
-SlashCmdList.REALESDIARIOS = function(msg)
+SLASH_DAILYREALS1 = "/reals"
+SLASH_DAILYREALS2 = "/reales"
+SLASH_DAILYREALS3 = "/reais"
+SLASH_DAILYREALS4 = "/dailyreals"
+SlashCmdList.DAILYREALS = function(msg)
     if not db then return end
     msg = strlower(strtrim(msg or ""))
     if msg == "reset" then
         ClearDay()
-        Print("Lista de hoy borrada.")
+        Print(L.CLEARED)
         Refresh()
-    elseif msg == "?" or msg == "ayuda" then
-        Print("/reales abre o cierra la ventana. /reales reset borra la lista de hoy.")
+    elseif msg == "?" or msg == "help" or msg == "ayuda" or msg == "ajuda" then
+        Print(L.HELP)
     else
         Toggle()
     end

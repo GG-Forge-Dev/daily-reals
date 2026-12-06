@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: DailyReals
+## Notes: Tracks which bosses already gave you Tarnished Undermine Reals today and which are left.
+## Notes-esES: Marca qué jefes ya te dieron Reales deslustrados de Minahonda hoy y cuáles te faltan.
+## Notes-esMX: Marca qué jefes ya te dieron Reales deslustrados de Minahonda hoy y cuáles te faltan.
+## Notes-ptBR: Mostra quais chefes já deram Reais da Inframina Desgastados hoje e quais faltam.
+## Author: GG Forge
+## Version: 0.3.0
+## SavedVariablesPerCharacter: DailyRealsDB
+## AllowLoadGameType: camelot
+
+Locales.lua
+Data.lua
+Core.lua
