@@ -10,6 +10,7 @@
 ## X-Website: https://gg-forge.com
 ## X-License: MIT
 ## X-Curse-Project-ID: 1856844
+## X-Wago-ID: x61xpxN1
 ## SavedVariablesPerCharacter: DailyRealsDB
 ## AllowLoadGameType: camelot
 
