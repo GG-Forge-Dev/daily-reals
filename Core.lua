@@ -27,8 +27,15 @@ local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. msg)
 end
 
+-- En combate y en algunas instancias el cliente da valores "secretos" que un
+-- addon no puede comparar ni usar como clave. Esos datos se ignoran.
+local issecretvalue = _G.issecretvalue
+local function Secret(v)
+    return issecretvalue ~= nil and issecretvalue(v)
+end
+
 local function NpcIdFromGUID(guid)
-    if type(guid) ~= "string" then return nil end
+    if Secret(guid) or type(guid) ~= "string" then return nil end
     local unitType, _, _, _, _, npcId = strsplit("-", guid)
     if unitType ~= "Creature" and unitType ~= "Vehicle" then return nil end
     return tonumber(npcId)
@@ -403,7 +410,7 @@ local function Credit(npcId, amount)
 end
 
 local function LinkId(link)
-    if not link then return nil end
+    if Secret(link) or not link then return nil end
     local kind, id = link:match("|H(%a+):(%d+)")
     return kind, tonumber(id)
 end
@@ -414,7 +421,7 @@ local function IsRealSlot(slot)
         return true
     end
     local _, _, _, currencyID = GetLootSlotInfo(slot)
-    return currencyID == ns.CURRENCY_ID
+    return not Secret(currencyID) and currencyID == ns.CURRENCY_ID
 end
 
 -- Al abrir el botín: de qué jefes de la lista sale cada hueco. Los huecos con
@@ -434,7 +441,8 @@ local function OnLootReady()
                 if real then
                     withReals[npcId] = true
                     lootSlots[slot] = lootSlots[slot] or {}
-                    table.insert(lootSlots[slot], { npcId, tonumber(sources[i + 1]) or 1 })
+                    local qty = sources[i + 1]
+                    table.insert(lootSlots[slot], { npcId, not Secret(qty) and tonumber(qty) or 1 })
                 end
             end
         end
