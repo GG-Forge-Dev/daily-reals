@@ -147,14 +147,17 @@ local DUNGEONS = {
 }
 
 -- Se queda solo con el idioma del cliente. Cada jefe pasa a { id, nombre, reales }.
--- Índice: id de PNJ -> { dungeon = mazmorra, boss = jefe }
+-- Índices: id de PNJ -> { dungeon = mazmorra, boss = jefe }, y nombre -> id de PNJ
+-- (para reconocer un cadáver cuando el juego oculta su GUID).
 ns.DUNGEONS = DUNGEONS
 ns.BY_NPC = {}
+ns.BY_NAME = {}
 for _, d in ipairs(DUNGEONS) do
     d.name = d.name[ns.LANG]
     for i, b in ipairs(d.bosses) do
         local boss = { b[1], b[3][ns.LANG], b[2] }
         d.bosses[i] = boss
         ns.BY_NPC[boss[1]] = { dungeon = d, boss = boss }
+        ns.BY_NAME[boss[2]] = boss[1]
     end
 end

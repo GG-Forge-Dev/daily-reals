@@ -588,12 +588,45 @@ function UpdateReminder()
 end
 
 -- Jefe de la lista, muerto y sin cobrar hoy. Devuelve su id o nil.
-local function UnlootedBoss(unit)
+-- Id de PNJ de una unidad: por su GUID y, si el juego lo oculta, por su nombre.
+local function UnitNpcId(unit)
     local npcId = NpcIdFromGUID(UnitGUID(unit))
-    if not npcId or not ns.BY_NPC[npcId] or db.kills[npcId] ~= nil then return nil end
+    if npcId then return npcId end
+    local name = UnitName(unit)
+    if Secret(name) or not name then return nil end
+    return ns.BY_NAME[name]
+end
+
+-- Muerto: UnitIsDead y, si viene oculto, la vida a cero. nil si no se puede saber.
+local function UnitDead(unit)
     local dead = UnitIsDead(unit)
-    if Secret(dead) or not dead then return nil end
+    if not Secret(dead) then return dead and true or false end
+    local hp = UnitHealth(unit)
+    if Secret(hp) then return nil end
+    return hp == 0
+end
+
+local function UnlootedBoss(unit)
+    local npcId = UnitNpcId(unit)
+    if not npcId or not ns.BY_NPC[npcId] or db.kills[npcId] ~= nil then return nil end
+    if not UnitDead(unit) then return nil end
     return npcId
+end
+
+-- /reals debug: qué ve el addon de tu objetivo (para diagnosticar el recordatorio).
+local function Debug()
+    local function Show(v)
+        if Secret(v) then return "|cffff4040<oculto>|r" end
+        return tostring(v)
+    end
+    local npcId = UnitNpcId("target")
+    Print(string.format("inDungeon=%s combate=%s recordatorio=%s",
+        tostring(inDungeon), tostring(InCombatLockdown()), db.noReminder and "off" or "on"))
+    Print(string.format("objetivo: guid=%s nombre=%s muerto=%s vida=%s",
+        Show(UnitGUID("target")), Show(UnitName("target")), Show(UnitIsDead("target")), Show(UnitHealth("target"))))
+    Print(string.format("id=%s en lista=%s estado=%s pendientes=%d",
+        tostring(npcId), tostring(npcId and ns.BY_NPC[npcId] ~= nil), tostring(npcId and db.kills[npcId]),
+        (function() local n = 0 for _ in pairs(toLoot) do n = n + 1 end return n end)()))
 end
 
 local function CheckUnit(unit)
@@ -662,8 +695,15 @@ events:SetScript("OnEvent", function(self, event, ...)
         OnZoneChanged()
     elseif event == "UPDATE_MOUSEOVER_UNIT" then
         if inDungeon then CheckUnit("mouseover") end
-    elseif event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_REGEN_ENABLED" then
+    elseif event == "PLAYER_TARGET_CHANGED" then
         if inDungeon then CheckUnit("target") end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        -- Al acabar el combate el jefe suele seguir de objetivo. Se mira otra vez
+        -- un poco después por si el juego aún tenía sus datos ocultos.
+        if inDungeon then
+            CheckUnit("target")
+            C_Timer.After(1.5, function() CheckUnit("target") end)
+        end
     elseif event == "ADDON_LOADED" then
         if ... ~= ADDON then return end
         DailyRealsDB = DailyRealsDB or {}
@@ -702,6 +742,8 @@ SlashCmdList.DAILYREALS = function(msg)
         ToggleMinimapIcon()
     elseif msg == "reminder" or msg == "recordatorio" or msg == "lembrete" then
         ToggleReminder()
+    elseif msg == "debug" then
+        Debug()
     elseif msg == "?" or msg == "help" or msg == "ayuda" or msg == "ajuda" then
         Print(L.HELP)
     else
