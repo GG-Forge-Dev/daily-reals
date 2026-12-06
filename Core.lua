@@ -611,7 +611,7 @@ local function OnTooltipUnit(tip)
     if Secret(unit) or not unit then return end
     local npcId = UnlootedBoss(unit)
     if not npcId then return end
-    tip:AddLine("|TInterface\Icons\INV_Misc_Coin_16:12|t " .. string.format(L.TOOLTIP, ns.BY_NPC[npcId].boss[3]), 1, 0.82, 0)
+    tip:AddLine("|TInterface\\Icons\\INV_Misc_Coin_16:12|t " .. string.format(L.TOOLTIP, ns.BY_NPC[npcId].boss[3]), 1, 0.82, 0)
 end
 
 local function HookTooltip()
