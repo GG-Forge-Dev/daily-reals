@@ -22,6 +22,9 @@ local lastTotal      -- reales en la moneda + reales sueltos en las bolsas
 local frame          -- ventana principal (se crea al abrirla por primera vez)
 local announcedFor   -- instancia de la que ya avisamos al entrar
 local Refresh        -- se define más abajo
+local toLoot = {}    -- id de PNJ -> true: jefe muerto con reales sin coger
+local UpdateReminder -- se define más abajo
+local inDungeon      -- dentro de una mazmorra o banda
 
 local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. msg)
@@ -67,6 +70,8 @@ local scheduledFor -- hora del reinicio para la que ya hay temporizador
 local function ClearDay()
     wipe(db.kills)
     wipe(db.gained)
+    wipe(toLoot)
+    if UpdateReminder then UpdateReminder() end
 end
 
 -- Borra lo apuntado si ya pasó el reinicio diario y deja programado el siguiente.
@@ -138,6 +143,7 @@ local function LineOnClick(self)
         else
             db.kills[self.npcId] = "manual"
         end
+        UpdateReminder()
     elseif self.key then
         db.collapsed[self.key] = not db.collapsed[self.key] or nil
     end
@@ -404,6 +410,7 @@ local function Credit(npcId, amount)
     if db.kills[npcId] == "got" then return end
     db.kills[npcId] = "got"
     db.gained[npcId] = amount
+    UpdateReminder()
     local _, left = Count(entry.dungeon)
     Print(string.format(L.GOT, amount, BossName(entry.boss), left, DungeonName(entry.dungeon)))
     Refresh()
@@ -457,7 +464,10 @@ local function OnLootReady()
             changed = true
         end
     end
-    if changed then Refresh() end
+    if changed then
+        UpdateReminder()
+        Refresh()
+    end
 end
 
 -- Al coger un hueco con reales: esos jefes quedan cobrados.
@@ -519,16 +529,122 @@ local function AnnounceDungeon()
     end
 end
 
+------------------------------------------------------------------------
+-- Recordatorio de saqueo: jefes muertos con reales que aún no has cogido.
+-- Sin registro de combate, el addon ve la muerte cuando el jefe es tu objetivo
+-- (al acabar el combate) o le pasas el ratón por encima.
+------------------------------------------------------------------------
+
+local reminder -- aviso en pantalla (se crea la primera vez que hace falta)
+
+local function CreateReminder()
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetSize(1, 20)
+    f:SetPoint("TOP", 0, -110)
+    f:SetFrameStrata("LOW")
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_16")
+    f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.icon:SetSize(16, 16)
+    f.icon:SetPoint("LEFT")
+    f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.text:SetPoint("LEFT", f.icon, "RIGHT", 4, 0)
+    -- Late suave para que se vea sin molestar.
+    local pulse = f:CreateAnimationGroup()
+    pulse:SetLooping("BOUNCE")
+    local fade = pulse:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0.45)
+    fade:SetDuration(1.2)
+    f.pulse = pulse
+    f:Hide()
+    return f
+end
+
+function UpdateReminder()
+    local first, count = nil, 0
+    for npcId in pairs(toLoot) do
+        if db.kills[npcId] ~= nil then
+            toLoot[npcId] = nil -- ya cobrado, sin reales o marcado a mano
+        else
+            first, count = first or npcId, count + 1
+        end
+    end
+    if count == 0 or db.noReminder then
+        if reminder then
+            reminder.pulse:Stop()
+            reminder:Hide()
+        end
+        return
+    end
+    reminder = reminder or CreateReminder()
+    local boss = ns.BY_NPC[first].boss
+    local text = string.format(L.REMIND, BossName(boss), boss[3])
+    if count > 1 then text = text .. string.format(L.REMIND_MORE, count - 1) end
+    reminder.text:SetText(text)
+    reminder:SetWidth(20 + reminder.text:GetStringWidth())
+    reminder:Show()
+    reminder.pulse:Play()
+end
+
+-- Jefe de la lista, muerto y sin cobrar hoy. Devuelve su id o nil.
+local function UnlootedBoss(unit)
+    local npcId = NpcIdFromGUID(UnitGUID(unit))
+    if not npcId or not ns.BY_NPC[npcId] or db.kills[npcId] ~= nil then return nil end
+    local dead = UnitIsDead(unit)
+    if Secret(dead) or not dead then return nil end
+    return npcId
+end
+
+local function CheckUnit(unit)
+    local npcId = UnlootedBoss(unit)
+    if npcId and not toLoot[npcId] then
+        toLoot[npcId] = true
+        UpdateReminder()
+    end
+end
+
+-- Línea en el tooltip del cadáver: cuántos reales tiene sin recoger.
+local function OnTooltipUnit(tip)
+    if db.noReminder or not tip.GetUnit then return end
+    local _, unit = tip:GetUnit()
+    if Secret(unit) or not unit then return end
+    local npcId = UnlootedBoss(unit)
+    if not npcId then return end
+    tip:AddLine("|TInterface\Icons\INV_Misc_Coin_16:12|t " .. string.format(L.TOOLTIP, ns.BY_NPC[npcId].boss[3]), 1, 0.82, 0)
+end
+
+local function HookTooltip()
+    if TooltipDataProcessor and Enum and Enum.TooltipDataType then
+        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tip)
+            if tip == GameTooltip then OnTooltipUnit(tip) end
+        end)
+    else
+        GameTooltip:HookScript("OnTooltipSetUnit", OnTooltipUnit)
+    end
+end
+
+local function ToggleReminder()
+    db.noReminder = not db.noReminder or nil
+    Print(db.noReminder and L.REMINDER_OFF or L.REMINDER_ON)
+    UpdateReminder()
+end
+
 local function OnZoneChanged()
-    if IsInInstance() then
+    local inInstance, instanceType = IsInInstance()
+    inDungeon = inInstance and (instanceType == "party" or instanceType == "raid")
+    if inInstance then
         C_Timer.After(2, AnnounceDungeon)
     else
         announcedFor = nil
+        wipe(toLoot)
+        UpdateReminder()
     end
 end
 
 -- Todos los eventos se registran una vez al cargar: el registro de combate no se
--- usa (en este cliente es una función protegida) y el resto casi nunca salta.
+-- usa (en este cliente es una función protegida). El del ratón solo hace algo
+-- dentro de mazmorras.
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, ...)
@@ -544,6 +660,10 @@ events:SetScript("OnEvent", function(self, event, ...)
         OnZoneChanged()
     elseif event == "ZONE_CHANGED_NEW_AREA" then
         OnZoneChanged()
+    elseif event == "UPDATE_MOUSEOVER_UNIT" then
+        if inDungeon then CheckUnit("mouseover") end
+    elseif event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_REGEN_ENABLED" then
+        if inDungeon then CheckUnit("target") end
     elseif event == "ADDON_LOADED" then
         if ... ~= ADDON then return end
         DailyRealsDB = DailyRealsDB or {}
@@ -557,9 +677,11 @@ events:SetScript("OnEvent", function(self, event, ...)
         db.names = nil -- de la 0.3.0; ya no se usa
         CheckReset()
         CreateMinimapIcon()
+        HookTooltip()
         self:UnregisterEvent("ADDON_LOADED")
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "CURRENCY_DISPLAY_UPDATE",
-            "BAG_UPDATE_DELAYED", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED" }) do
+            "BAG_UPDATE_DELAYED", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED",
+            "UPDATE_MOUSEOVER_UNIT", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED" }) do
             pcall(self.RegisterEvent, self, e) -- por si el cliente no tiene alguno
         end
     end
@@ -578,6 +700,8 @@ SlashCmdList.DAILYREALS = function(msg)
         Refresh()
     elseif msg == "minimap" then
         ToggleMinimapIcon()
+    elseif msg == "reminder" or msg == "recordatorio" or msg == "lembrete" then
+        ToggleReminder()
     elseif msg == "?" or msg == "help" or msg == "ayuda" or msg == "ajuda" then
         Print(L.HELP)
     else

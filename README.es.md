@@ -7,6 +7,7 @@ Addon para WoW Forever (cliente 1.60, Interface 16001). Lleva la cuenta de qué 
 ## Uso
 - Icono del minimapa (también lo recogen los addons que agrupan iconos) o `/reales`: abre o cierra la ventana. `/reals` y `/dailyreals` funcionan en cualquier idioma.
 - `/reales reset`: borra la lista de hoy. `/reales minimap`: muestra u oculta el icono del minimapa.
+- Recordatorio de saqueo: si un jefe de la lista está muerto y no has cogido sus reales, una moneda pequeña arriba en la pantalla te lo recuerda (y su tooltip dice cuántos). Ve la muerte cuando el jefe es tu objetivo o está bajo el ratón. `/reales recordatorio` lo apaga.
 - En la ventana: clic en un jefe para marcarlo o desmarcarlo a mano, clic en una mazmorra para plegarla y arrastra la esquina para cambiar el tamaño.
 
 ## Cómo detecta lo cobrado

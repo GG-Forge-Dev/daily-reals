@@ -7,6 +7,7 @@ Addon for WoW Forever (client 1.60, Interface 16001). Tracks which dungeon bosse
 ## Usage
 - Minimap icon (also collected by minimap button bags) or `/reals`: open or close the window. `/dailyreals` always works too; Spanish clients also get `/reales` and Portuguese clients `/reais`.
 - `/reals reset`: clear today's list. `/reals minimap`: show or hide the minimap icon.
+- Loot reminder: when a listed boss is dead and you have not taken its reals, a small coin at the top of the screen reminds you (and its tooltip says how many). It sees the death when the boss is your target or under your mouse. `/reals reminder` turns it off.
 - In the window: click a boss to mark or unmark it by hand, click a dungeon to fold it, drag the corner to resize.
 
 ## How it knows
