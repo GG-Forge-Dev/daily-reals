@@ -1,32 +1,23 @@
 -- DailyReals: marca qué jefes ya te dieron Tarnished Undermine Reals hoy
 -- (Reales deslustrados de Minahonda). Textos en Locales.lua, jefes en Data.lua.
 --
--- Cómo lo sabe, de más a menos fiable:
--- 1. Al saquear, el juego dice de qué cadáver sale cada cosa (GetLootSourceInfo).
---    Si coges reales de un jefe de la lista, ese jefe queda cobrado. Es exacto
---    aunque mueran dos jefes a la vez o los saquees en otro orden.
--- 2. Si te suben los reales sin pasar por ahí y solo hay un jefe recién muerto,
---    se le apuntan a él. Con dos o más no se adivina.
--- 3. Si un jefe muere y en 2 minutos no te ha dado reales, queda "sin reales"
---    (lo más probable es que ya lo cobraras hoy). Si luego los saqueas, se corrige.
+-- Cómo lo sabe: al saquear, el juego dice de qué cadáver sale cada hueco
+-- (GetLootSourceInfo). Si coges reales de un jefe de la lista, queda cobrado;
+-- si su botín no trae reales, queda "sin reales" (ya lo cobraste hoy). Acierta
+-- aunque mueran varios jefes a la vez o los saquees en otro orden.
 --
--- Rendimiento: el registro de combate y el botín solo se escuchan dentro de
--- mazmorras, y no hay temporizadores repetitivos: uno solo para el reinicio diario.
+-- Rendimiento: no usa el registro de combate ni temporizadores repetitivos;
+-- solo uno para el reinicio diario.
 local ADDON, ns = ...
 local L = ns.L
 
 local PREFIX = "|cffe6b84dDailyReals|r: "
-local WAIT_SECONDS = 120   -- tras la muerte de un jefe, cuánto esperar sus reales
-local CREDIT_SECONDS = 5   -- cuánto puede tardar en subir el total tras saquear
 local ICON_DONE = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t"
 local ICON_NONE = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12|t"
 local ICON_TODO = "|TInterface\\Buttons\\UI-CheckBox-Up:12|t"
 
 local db
-local pending = {}   -- id de PNJ -> true mientras esperamos sus reales
 local lootSlots = {} -- hueco del botín -> lista de { id de PNJ, cantidad }
-local credited = 0   -- reales ya apuntados por el botín que aún no han subido el total
-local creditToken = 0
 local lastTotal      -- reales en la moneda + reales sueltos en las bolsas
 local frame          -- ventana principal (se crea al abrirla por primera vez)
 local announcedFor   -- instancia de la que ya avisamos al entrar
@@ -69,11 +60,10 @@ local scheduledFor -- hora del reinicio para la que ya hay temporizador
 local function ClearDay()
     wipe(db.kills)
     wipe(db.gained)
-    wipe(pending)
 end
 
 -- Borra lo apuntado si ya pasó el reinicio diario y deja programado el siguiente.
--- Se llama antes de apuntar nada, para que una muerte justo después del reinicio
+-- Se llama antes de apuntar nada, para que un saqueo justo después del reinicio
 -- no se borre luego.
 local function CheckReset()
     local now = GetServerTime()
@@ -113,9 +103,9 @@ local function Count(dungeon)
     return got, left
 end
 
--- Nombres tal como los da el cliente, aprendidos al matar a cada jefe.
+-- Nombre oficial del jefe en el idioma del cliente (Data.lua).
 local function BossName(boss)
-    return db.names[boss[1]] or boss[2]
+    return boss[2]
 end
 
 local function DungeonName(d)
@@ -390,43 +380,26 @@ local function ToggleMinimapIcon()
 end
 
 ------------------------------------------------------------------------
--- Detección de jefes y reales
+-- Detección: solo por la ventana de botín
 ------------------------------------------------------------------------
+
+-- Las mazmorras nuevas no traen id de instancia: se aprende al saquear a uno
+-- de sus jefes, junto con el nombre que usa el cliente.
+local function LearnDungeon(d)
+    if d.instance then return end
+    local name, _, _, _, _, _, _, instanceID = GetInstanceInfo()
+    if instanceID then db.instances[instanceID] = d.key end
+    if name and name ~= "" then db.dungeonNames[d.key] = name end
+end
 
 local function Credit(npcId, amount)
     local entry = ns.BY_NPC[npcId]
-    if not entry or db.kills[npcId] == "got" then return end
-    CheckReset()
-    pending[npcId] = nil
+    if db.kills[npcId] == "got" then return end
     db.kills[npcId] = "got"
     db.gained[npcId] = amount
     local _, left = Count(entry.dungeon)
     Print(string.format(L.GOT, amount, BossName(entry.boss), left, DungeonName(entry.dungeon)))
     Refresh()
-end
-
-local function OnBossDied(npcId, localizedName)
-    local entry = ns.BY_NPC[npcId]
-    CheckReset()
-    if localizedName and localizedName ~= "" then db.names[npcId] = localizedName end
-    -- Las mazmorras nuevas no traen id de instancia: se aprende aquí, con el
-    -- nombre que usa el cliente (el de Data.lua es una traducción propia).
-    local d = entry.dungeon
-    if not d.instance then
-        local name, _, _, _, _, _, _, instanceID = GetInstanceInfo()
-        if instanceID then db.instances[instanceID] = d.key end
-        if name and name ~= "" then db.dungeonNames[d.key] = name end
-    end
-    if db.kills[npcId] or pending[npcId] then return end
-    pending[npcId] = true
-    C_Timer.After(WAIT_SECONDS, function()
-        if not pending[npcId] then return end
-        pending[npcId] = nil
-        if db.kills[npcId] then return end
-        db.kills[npcId] = "none"
-        Print(string.format(L.NONE, BossName(entry.boss)))
-        Refresh()
-    end)
 end
 
 local function LinkId(link)
@@ -444,22 +417,39 @@ local function IsRealSlot(slot)
     return currencyID == ns.CURRENCY_ID
 end
 
--- Al abrir el botín: qué huecos llevan reales y de qué jefes salen.
+-- Al abrir el botín: de qué jefes de la lista sale cada hueco. Los huecos con
+-- reales se apuntan al cogerlos; un jefe que no trae reales ya se cobró hoy.
 local function OnLootReady()
     wipe(lootSlots)
     if not GetLootSourceInfo then return end
+    CheckReset()
+    local seen, withReals = {}, {}
     for slot = 1, GetNumLootItems() do
-        if IsRealSlot(slot) then
-            local sources = { GetLootSourceInfo(slot) } -- guid, cantidad, guid, cantidad...
-            for i = 1, #sources, 2 do
-                local npcId = NpcIdFromGUID(sources[i])
-                if npcId and ns.BY_NPC[npcId] then
+        local real = IsRealSlot(slot)
+        local sources = { GetLootSourceInfo(slot) } -- guid, cantidad, guid, cantidad...
+        for i = 1, #sources, 2 do
+            local npcId = NpcIdFromGUID(sources[i])
+            if npcId and ns.BY_NPC[npcId] then
+                seen[npcId] = true
+                if real then
+                    withReals[npcId] = true
                     lootSlots[slot] = lootSlots[slot] or {}
                     table.insert(lootSlots[slot], { npcId, tonumber(sources[i + 1]) or 1 })
                 end
             end
         end
     end
+    local changed
+    for npcId in pairs(seen) do
+        local entry = ns.BY_NPC[npcId]
+        LearnDungeon(entry.dungeon)
+        if not withReals[npcId] and db.kills[npcId] == nil then
+            db.kills[npcId] = "none"
+            Print(string.format(L.NONE, BossName(entry.boss)))
+            changed = true
+        end
+    end
+    if changed then Refresh() end
 end
 
 -- Al coger un hueco con reales: esos jefes quedan cobrados.
@@ -467,30 +457,13 @@ local function OnSlotCleared(slot)
     local list = lootSlots[slot]
     if not list then return end
     lootSlots[slot] = nil
-    for _, source in ipairs(list) do
-        credited = credited + source[2]
-        Credit(source[1], source[2])
-    end
-    -- Si el total no llega a subir (tope alcanzado), que no se quede contando.
-    creditToken = creditToken + 1
-    local token = creditToken
-    C_Timer.After(CREDIT_SECONDS, function()
-        if token == creditToken then credited = 0 end
-    end)
+    for _, source in ipairs(list) do Credit(source[1], source[2]) end
 end
 
+-- Solo para avisar cerca del tope.
 local function OnRealsChanged()
     local total = TotalReals()
     if lastTotal and total > lastTotal then
-        local gain = total - lastTotal
-        -- Lo que ya se apuntó por el botín no se vuelve a repartir.
-        local free = gain - credited
-        credited = math.max(0, credited - gain)
-        if free > 0 then
-            local only, count = nil, 0
-            for id in pairs(pending) do only, count = id, count + 1 end
-            if count == 1 then Credit(only, free) end
-        end
         local have = CurrencyQuantity()
         if have >= ns.CAP then
             Print(string.format(L.CAP, have, ns.CAP))
@@ -522,7 +495,8 @@ end
 
 -- Al entrar en una mazmorra de la lista, dice qué te falta en ella. Una vez por entrada.
 local function AnnounceDungeon()
-    if not IsInInstance() then return end
+    local inInstance, instanceType = IsInInstance()
+    if not inInstance or (instanceType ~= "party" and instanceType ~= "raid") then return end
     CheckReset()
     local found, instanceID = DungeonsHere()
     if #found == 0 or announcedFor == instanceID then return end
@@ -537,60 +511,49 @@ local function AnnounceDungeon()
     end
 end
 
-local events = CreateFrame("Frame")
-
--- Solo se escuchan dentro de mazmorras. pcall por si el cliente no tiene alguno.
-local INSTANCE_EVENTS = { "COMBAT_LOG_EVENT_UNFILTERED", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED" }
-
-local function UpdateZone()
-    local inInstance, instanceType = IsInInstance()
-    local on = inInstance and (instanceType == "party" or instanceType == "raid")
-    for _, e in ipairs(INSTANCE_EVENTS) do
-        if on then pcall(events.RegisterEvent, events, e) else events:UnregisterEvent(e) end
+local function OnZoneChanged()
+    if IsInInstance() then
+        C_Timer.After(2, AnnounceDungeon)
+    else
+        announcedFor = nil
     end
-    if not inInstance then announcedFor = nil end
-    if on then C_Timer.After(2, AnnounceDungeon) end
 end
 
+-- Todos los eventos se registran una vez al cargar: el registro de combate no se
+-- usa (en este cliente es una función protegida) y el resto casi nunca salta.
+local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, ...)
-    if event == "COMBAT_LOG_EVENT_UNFILTERED" then
-        local _, subEvent, _, _, _, _, _, destGUID, destName = CombatLogGetCurrentEventInfo()
-        -- UNIT_DIED basta: PARTY_KILL llega para la misma muerte.
-        if subEvent == "UNIT_DIED" then
-            local npcId = NpcIdFromGUID(destGUID)
-            if npcId and ns.BY_NPC[npcId] then OnBossDied(npcId, destName) end
-        end
-    elseif event == "CURRENCY_DISPLAY_UPDATE" or event == "BAG_UPDATE_DELAYED" then
-        OnRealsChanged()
-    elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
+    if event == "LOOT_READY" or event == "LOOT_OPENED" then
         OnLootReady()
     elseif event == "LOOT_SLOT_CLEARED" then
         OnSlotCleared(...)
+    elseif event == "CURRENCY_DISPLAY_UPDATE" or event == "BAG_UPDATE_DELAYED" then
+        OnRealsChanged()
     elseif event == "PLAYER_ENTERING_WORLD" then
         lastTotal = TotalReals()
         CheckReset()
-        UpdateZone()
+        OnZoneChanged()
     elseif event == "ZONE_CHANGED_NEW_AREA" then
-        UpdateZone()
+        OnZoneChanged()
     elseif event == "ADDON_LOADED" then
         if ... ~= ADDON then return end
         DailyRealsDB = DailyRealsDB or {}
         db = DailyRealsDB
         db.kills = db.kills or {}
         db.gained = db.gained or {}
-        db.names = db.names or {}
         db.instances = db.instances or {}
         db.dungeonNames = db.dungeonNames or {}
         db.collapsed = db.collapsed or {}
         db.minimap = db.minimap or {}
+        db.names = nil -- de la 0.3.0; ya no se usa
         CheckReset()
         CreateMinimapIcon()
         self:UnregisterEvent("ADDON_LOADED")
-        self:RegisterEvent("PLAYER_ENTERING_WORLD")
-        self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-        self:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
-        self:RegisterEvent("BAG_UPDATE_DELAYED")
+        for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "CURRENCY_DISPLAY_UPDATE",
+            "BAG_UPDATE_DELAYED", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED" }) do
+            pcall(self.RegisterEvent, self, e) -- por si el cliente no tiene alguno
+        end
     end
 end)
 

@@ -10,8 +10,6 @@ Addon for WoW Forever (client 1.60, Interface 16001). Tracks which dungeon bosse
 - In the window: click a boss to mark or unmark it by hand, click a dungeon to fold it, drag the corner to resize.
 
 ## How it knows
-1. When you loot, it checks which corpse each stack of reals comes from, so it is right even when several bosses die at once.
-2. If your reals go up some other way and only one boss just died, they go to that boss.
-3. If a boss dies and gives you no reals within 2 minutes, it is marked "no reals" (you most likely got them earlier today).
+When you loot, it checks which corpse each stack comes from. Taking reals from a listed boss marks it as collected; if that boss's loot has no reals, it is marked "no reals" (you already got them today). It is right even when several bosses die at once. It does not read the combat log.
 
-The list clears itself at the daily quest reset. The combat log and loot are only watched inside dungeons.
+The list clears itself at the daily quest reset.
