@@ -637,6 +637,21 @@ local function CheckUnit(unit)
     end
 end
 
+-- Fin de un encuentro. Llega en claro aunque el juego oculte el nombre y el GUID
+-- del cadáver: si el grupo ha derrotado a un jefe de la lista que hoy no has
+-- cobrado, queda pendiente de saquear. Se reconoce por el id del encuentro y, si
+-- no está en Data.lua, por su nombre.
+local function OnEncounterEnd(encounterID, encounterName, _, _, success)
+    if Secret(success) or success ~= 1 then return end
+    local npcId = not Secret(encounterID) and ns.BY_ENCOUNTER[encounterID]
+    if not npcId and type(encounterName) == "string" and not Secret(encounterName) then
+        npcId = ns.BY_NAME[encounterName]
+    end
+    if not npcId or not ns.BY_NPC[npcId] or db.kills[npcId] ~= nil or toLoot[npcId] then return end
+    toLoot[npcId] = true
+    UpdateReminder()
+end
+
 -- Línea en el tooltip del cadáver: cuántos reales tiene sin recoger.
 local function OnTooltipUnit(tip)
     if db.noReminder or not tip.GetUnit then return end
@@ -676,8 +691,10 @@ local function OnZoneChanged()
 end
 
 -- Todos los eventos se registran una vez al cargar: el registro de combate no se
--- usa (en este cliente es una función protegida). El del ratón solo hace algo
--- dentro de mazmorras.
+-- usa (en este cliente es una función protegida). El aviso de reales sin recoger
+-- sale de ENCOUNTER_END; el ratón y el objetivo solo sirven de respaldo para los
+-- jefes sin encuentro, porque dentro de las mazmorras el juego suele ocultar
+-- quién es cada PNJ.
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, ...)
@@ -693,6 +710,8 @@ events:SetScript("OnEvent", function(self, event, ...)
         OnZoneChanged()
     elseif event == "ZONE_CHANGED_NEW_AREA" then
         OnZoneChanged()
+    elseif event == "ENCOUNTER_END" then
+        OnEncounterEnd(...)
     elseif event == "UPDATE_MOUSEOVER_UNIT" then
         if inDungeon then CheckUnit("mouseover") end
     elseif event == "PLAYER_TARGET_CHANGED" then
@@ -721,7 +740,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         self:UnregisterEvent("ADDON_LOADED")
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "CURRENCY_DISPLAY_UPDATE",
             "BAG_UPDATE_DELAYED", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED",
-            "UPDATE_MOUSEOVER_UNIT", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED" }) do
+            "ENCOUNTER_END", "UPDATE_MOUSEOVER_UNIT", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED" }) do
             pcall(self.RegisterEvent, self, e) -- por si el cliente no tiene alguno
         end
     end

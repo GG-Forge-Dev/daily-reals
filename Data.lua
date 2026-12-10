@@ -161,3 +161,39 @@ for _, d in ipairs(DUNGEONS) do
         ns.BY_NAME[boss[2]] = boss[1]
     end
 end
+
+-- Id de encuentro (1.er valor de ENCOUNTER_END) -> id de PNJ. Dentro de las
+-- mazmorras el juego oculta el nombre y el GUID de los PNJ, pero ENCOUNTER_END
+-- llega en claro: así se sabe qué jefe ha caído sin tener que seleccionarlo.
+-- Fuente: SetEncounterID de los módulos de DBM-Dungeons (diciembre de 2026); los
+-- de Scholomance están comprobados en Forever. Los jefes sin encuentro (Ezra
+-- Grimm, Pusillín, la Sombra de Hakkar) solo se reconocen al seleccionarlos.
+ns.BY_ENCOUNTER = {
+    -- Profundidades de Roca Negra
+    [235] = 9016, [236] = 9033, [237] = 8983, [238] = 9537, [239] = 9502, [234] = 9056,
+    [232] = 9017, [242] = 9156, [244] = 9938, [245] = 9019, [2790] = 9019,
+    -- Cumbre de Roca Negra Inferior
+    [267] = 9196, [268] = 9236, [269] = 9237, [270] = 10596, [271] = 10584, [274] = 10220,
+    [273] = 10268, [275] = 9568,
+    -- Cumbre de Roca Negra Superior
+    [3062] = 9816, [3063] = 10429, [3068] = 10430, [3069] = 10363,
+    -- Scholomance
+    [2805] = 10506, [2804] = 10503, [2811] = 11622, [2809] = 10433, [2813] = 10432, [2810] = 10508,
+    [2808] = 10901, [2812] = 10507, [2803] = 10505, [2802] = 11261, [2806] = 10502, [2807] = 10504,
+    [2801] = 1853,
+    -- Stratholme
+    [474] = 10808, [472] = 10516, [476] = 11032, [475] = 10997, [477] = 10811, [478] = 10812,
+    [1885] = 11143, [479] = 10436, [480] = 10437, [481] = 10438, [482] = 10435, [483] = 10439,
+    [484] = 10440,
+    -- La Masacre
+    [345] = 14327, [344] = 13280, [343] = 11490, [346] = 11492, [350] = 11489, [347] = 11488,
+    [348] = 11487, [349] = 11496, [361] = 11486, [368] = 11501,
+    -- Templo Sumergido (Forever puede usar cualquiera de los dos ids)
+    [3582] = 8580, [486] = 5721, [3588] = 5721, [490] = 5719, [3586] = 5719, [488] = 5710,
+    [3589] = 5710, [493] = 5709, [3584] = 5709,
+    -- Bastión Faucenegra
+    [3315] = 247195, [3322] = 247198, [3316] = 247206, [3336] = 247231, [3334] = 247234,
+    [3327] = 247209, [3323] = 247207,
+    -- El Bancal del Creador
+    [3502] = 261809, [3500] = 261812, [3501] = 261813, [3507] = 262127, [3498] = 253201,
+}
