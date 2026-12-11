@@ -26,7 +26,12 @@ const saved = (tocText.match(/^## SavedVariables(?:PerCharacter)?:\s*(.+)$/gm) |
 const testDir = path.join(root, "tests");
 const tests = fs.readdirSync(testDir).filter((f) => f.endsWith("_test.lua")).sort();
 
-const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+// Cada archivo se lee una vez y se reutiliza en todos los idiomas.
+const cache = new Map();
+function read(rel) {
+  if (!cache.has(rel)) cache.set(rel, fs.readFileSync(path.join(root, rel), "utf8"));
+  return cache.get(rel);
+}
 
 function pushString(L, s) {
   lua.lua_pushstring(L, to_luastring(s));
