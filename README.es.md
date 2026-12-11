@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+![Lista por mazmorra](docs/screenshot-dungeons.png) ![Jefes de una mazmorra](docs/screenshot-bosses.png)
+
 Addon para WoW Forever (cliente 1.60, Interface 16001). Lleva la cuenta de qué jefes de mazmorra ya te dieron hoy **Reales deslustrados de Minahonda** y cuáles te faltan. En español, inglés y portugués.
 
 ## Uso

@@ -2,6 +2,8 @@
 
 [Español](README.es.md)
 
+![Checklist by dungeon](docs/screenshot-dungeons.png) ![Bosses of a dungeon](docs/screenshot-bosses.png)
+
 Addon for WoW Forever (client 1.60, Interface 16001). Tracks which dungeon bosses already gave you **Tarnished Undermine Reals** today and which are still left. In English, Spanish and Portuguese.
 
 ## Usage

@@ -11,3 +11,4 @@ ignore:
   - .gitignore
   - tests
   - tools
+  - docs
