@@ -178,12 +178,11 @@ function Refresh()
     if not frame or not frame:IsShown() then return end
     CheckReset()
 
-    local got, left = Count()
-    frame.summary:SetText(string.format(L.SUMMARY, got, left, CurrencyQuantity(), ns.CAP))
-
-    local n = 0
+    -- El resumen suma lo de cada mazmorra: una sola pasada por los jefes.
+    local got, left, n = 0, 0, 0
     for _, d in ipairs(ns.DUNGEONS) do
-        local _, dLeft = Count(d)
+        local dGot, dLeft = Count(d)
+        got, left = got + dGot, left + dLeft
         if not (db.onlyPending and dLeft == 0) then
             local folded = db.collapsed[d.key]
             n = n + 1
@@ -199,6 +198,7 @@ function Refresh()
             end
         end
     end
+    frame.summary:SetText(string.format(L.SUMMARY, got, left, CurrencyQuantity(), ns.CAP))
 
     local child = frame.scroll:GetScrollChild()
     child:SetWidth(frame.scroll:GetWidth())
