@@ -8,7 +8,8 @@ ignore:
   - README.md
   - README.es.md
   - CHANGELOG.md
-  - .gitignore
+  - CLAUDE.md
+  - docs
+  - scripts
   - tests
   - tools
-  - docs
