@@ -587,7 +587,19 @@ function UpdateReminder()
     reminder.pulse:Play()
 end
 
--- Jefe de la lista, muerto y sin cobrar hoy. Devuelve su id o nil.
+-- Jefe de la lista del que hoy aún no se sabe nada (ni cobrado, ni sin reales, ni
+-- marcado a mano).
+local function IsUncollected(npcId)
+    return ns.BY_NPC[npcId] ~= nil and db.kills[npcId] == nil
+end
+
+-- Apunta un jefe muerto como pendiente de saquear y actualiza el aviso.
+local function AddToLoot(npcId)
+    if toLoot[npcId] then return end
+    toLoot[npcId] = true
+    UpdateReminder()
+end
+
 -- Id de PNJ de una unidad: por su GUID y, si el juego lo oculta, por su nombre.
 local function UnitNpcId(unit)
     local npcId = NpcIdFromGUID(UnitGUID(unit))
@@ -606,9 +618,10 @@ local function UnitDead(unit)
     return hp == 0
 end
 
+-- Jefe de la lista, muerto y sin cobrar hoy. Devuelve su id o nil.
 local function UnlootedBoss(unit)
     local npcId = UnitNpcId(unit)
-    if not npcId or not ns.BY_NPC[npcId] or db.kills[npcId] ~= nil then return nil end
+    if not npcId or not IsUncollected(npcId) then return nil end
     if not UnitDead(unit) then return nil end
     return npcId
 end
@@ -620,21 +633,20 @@ local function Debug()
         return tostring(v)
     end
     local npcId = UnitNpcId("target")
+    local pending = 0
+    for _ in pairs(toLoot) do pending = pending + 1 end
     Print(string.format("inDungeon=%s combate=%s recordatorio=%s",
         tostring(inDungeon), tostring(InCombatLockdown()), db.noReminder and "off" or "on"))
     Print(string.format("objetivo: guid=%s nombre=%s muerto=%s vida=%s",
         Show(UnitGUID("target")), Show(UnitName("target")), Show(UnitIsDead("target")), Show(UnitHealth("target"))))
     Print(string.format("id=%s en lista=%s estado=%s pendientes=%d",
         tostring(npcId), tostring(npcId and ns.BY_NPC[npcId] ~= nil), tostring(npcId and db.kills[npcId]),
-        (function() local n = 0 for _ in pairs(toLoot) do n = n + 1 end return n end)()))
+        pending))
 end
 
 local function CheckUnit(unit)
     local npcId = UnlootedBoss(unit)
-    if npcId and not toLoot[npcId] then
-        toLoot[npcId] = true
-        UpdateReminder()
-    end
+    if npcId then AddToLoot(npcId) end
 end
 
 -- Fin de un encuentro. Llega en claro aunque el juego oculte el nombre y el GUID
@@ -647,9 +659,7 @@ local function OnEncounterEnd(encounterID, encounterName, _, _, success)
     if not npcId and type(encounterName) == "string" and not Secret(encounterName) then
         npcId = ns.BY_NAME[encounterName]
     end
-    if not npcId or not ns.BY_NPC[npcId] or db.kills[npcId] ~= nil or toLoot[npcId] then return end
-    toLoot[npcId] = true
-    UpdateReminder()
+    if npcId and IsUncollected(npcId) then AddToLoot(npcId) end
 end
 
 -- Línea en el tooltip del cadáver: cuántos reales tiene sin recoger.
